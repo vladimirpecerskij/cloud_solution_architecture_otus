@@ -64,8 +64,7 @@ jobs:
 
       - name: Run Trivy vulnerability scanner
         run: |
-          curl -sfL https://githubusercontent.com | sh -s -- -b /usr/local/bin
-          trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 0 otus-cloud-app:${{ github.sha }}
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 0 otus-cloud-app:${{ github.sha }}
 
   deploy-to-yandex-cloud:
     name: "4. Deploy & Smoke Test (Yandex Cloud)"
