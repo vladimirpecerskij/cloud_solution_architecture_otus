@@ -1,0 +1,28 @@
+#cloud-config
+users:
+  - name: yc-user
+    groups: sudo
+    shell: /bin/bash
+    sudo: ['ALL=(ALL) NOPASSWD:ALL']
+    ssh-authorized-keys:
+      - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC2PEshJfXdRnjWaWiuap95W2NmPk0jDOF0JuttKauKhrVjcUlxJ6JlQZmRiK7CfWA0kXWEPNNrw6o9E8qpyA43UKPD3nC0dJSC7X2S8xzV8Qvwu2GqxotQbzHR2znVVyKr4AKpMKnmFus5iFczPhjjH8nCp8X5sV7LnOrizTB2Up+XplrvIwtvlnvOe2znNb5Z8MuG1A3oOFjcgB3cNhN0EcQL04sUl2gwscm0QtOpYHgd8TTA08GaI78HErIHvp2Ub4jVlIoYQrv9tEcm5/jbkbGpMmhwQkEziZ+A6DQCjv4nTDBR4Ifw0RIjVKwtX0MxXCjogTZPwAuzwXOo7AU5 vladimir@vladimir-VirtualBox
+runcmd:
+  - |
+    cat << 'PY' > /opt/server.py
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import hashlib
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            data = b"otus-performance-test"
+            for _ in range(1500):
+                data = hashlib.sha256(data).digest()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"OK\n")
+        def log_message(self, format, *args):
+            pass
+
+    HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+    PY
+  - nohup python3 /opt/server.py >/dev/null 2>&1 &
