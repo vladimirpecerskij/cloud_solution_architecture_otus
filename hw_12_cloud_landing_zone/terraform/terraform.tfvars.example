@@ -1,0 +1,4 @@
+cloud_id          = "b1guapctjkvac9h6i72h"
+default_folder_id = "b1gi63p5vpc29cv73nqa"
+default_zone      = "ru-central1-a"
+project_prefix    = "otus-clz"
