@@ -63,13 +63,9 @@ jobs:
           docker build -t otus-cloud-app:${{ github.sha }} hw_15_cicd/app
 
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: "otus-cloud-app:${{ github.sha }}"
-          format: "table"
-          exit-code: "0"
-          ignore-unfixed: true
-          severity: "CRITICAL,HIGH"
+        run: |
+          curl -sfL https://githubusercontent.com | sh -s -- -b /usr/local/bin
+          trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 0 otus-cloud-app:${{ github.sha }}
 
   deploy-to-yandex-cloud:
     name: "4. Deploy & Smoke Test (Yandex Cloud)"
