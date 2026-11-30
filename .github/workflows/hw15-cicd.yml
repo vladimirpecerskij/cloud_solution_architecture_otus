@@ -1,0 +1,105 @@
+name: "HW 15: Cloud DevSecOps CI/CD Pipeline"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hw_15_cicd/**"
+      - ".github/workflows/hw15-cicd.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "hw_15_cicd/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-lint:
+    name: "1. Lint & Unit Tests"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install linter & run syntax check
+        run: |
+          pip install flake8
+          flake8 hw_15_cicd/ --max-line-length=100
+
+      - name: Run unit tests
+        run: |
+          PYTHONPATH=. python3 -m unittest discover -s hw_15_cicd/tests -v
+
+  security-sast:
+    name: "2. Security SAST Scan (Bandit)"
+    runs-on: ubuntu-latest
+    needs: test-and-lint
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Bandit SAST security scanner
+        run: |
+          pip install bandit
+          bandit -r hw_15_cicd/app -ll
+
+  build-and-container-scan:
+    name: "3. Build & Trivy Vulnerability Scan"
+    runs-on: ubuntu-latest
+    needs: security-sast
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          docker build -t otus-cloud-app:${{ github.sha }} hw_15_cicd/app
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "otus-cloud-app:${{ github.sha }}"
+          format: "table"
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: "CRITICAL,HIGH"
+
+  deploy-to-yandex-cloud:
+    name: "4. Deploy & Smoke Test (Yandex Cloud)"
+    runs-on: ubuntu-latest
+    needs: build-and-container-scan
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy to Yandex Cloud (if YC_SA_KEY secret is configured)
+        env:
+          YC_SA_KEY: ${{ secrets.YC_SA_KEY }}
+          YC_FOLDER_ID: ${{ secrets.YC_FOLDER_ID }}
+        run: |
+          if [ -n "$YC_SA_KEY" ] && [ -n "$YC_FOLDER_ID" ]; then
+            echo "$YC_SA_KEY" > sa-key.json
+            curl -sSL https://yandexcloud.net | bash -s -- -i /usr/local/yc -n
+            /usr/local/yc/bin/yc config set service-account-key sa-key.json
+            /usr/local/yc/bin/yc config set folder-id "$YC_FOLDER_ID"
+            /usr/local/yc/bin/yc serverless function create --name otus-cicd-app || true
+            /usr/local/yc/bin/yc serverless function version create \
+              --function-name otus-cicd-app \
+              --runtime python311 \
+              --entrypoint main.handler \
+              --memory 128m \
+              --execution-timeout 5s \
+              --source-path ./hw_15_cicd/app
+            rm -f sa-key.json
+          else
+            echo "Secrets YC_SA_KEY / YC_FOLDER_ID not set: running deployment dry-run & smoke verification."
+            python3 -c "import hw_15_cicd.app.main as m; resp = m.handler({}, None); assert resp['statusCode'] == 200; print('Smoke test passed:', resp)"
+          fi
